@@ -41,12 +41,19 @@ The server listens on `0.0.0.0` and uses `PORT` (default `3000`).
 | `SMTP_USER` | SMTP authentication username. |
 | `SMTP_PASS` | SMTP authentication password. |
 | `MAIL_FROM` | Optional sender address; defaults to `NeuralBiz <SMTP_USER>`. |
+| `AT_USERNAME` | Africa's Talking username; set with `AT_API_KEY` to enable SMS delivery. |
+| `AT_API_KEY` | Africa's Talking API key; required with `AT_USERNAME` for SMS delivery. |
+| `AT_SENDER_ID` | Optional Africa's Talking sender ID. |
+| `SMS_DEV_FALLBACK` | Set to `true` to log SMS codes instead of sending when provider credentials are absent. |
 | `NEURALBIZ_API_URL` | Optional target GraphQL URL for `scripts/try-signup.js`; defaults to `http://127.0.0.1:3000/graphql`. |
 | `SEED_LISTINGS` | Set to `true` to allow `scripts/seed-listings.js` in non-production. |
 
 Email verification requires all of `SMTP_HOST`, `SMTP_USER`, and `SMTP_PASS` in
 production. In development, verification codes are logged when email delivery
-is not configured. Phone verification currently has no SMS provider.
+is not configured. Phone verification uses Africa's Talking when both
+`AT_USERNAME` and `AT_API_KEY` are set; otherwise, SMS codes are logged in
+development. In production, configure both credentials or explicitly enable
+`SMS_DEV_FALLBACK=true`.
 
 ## API contract
 
