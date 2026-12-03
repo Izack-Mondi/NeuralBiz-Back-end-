@@ -68,6 +68,7 @@ function createAuthService(db, config) {
       `INSERT INTO verification_codes (user_id, method, code_hash, expires_at, created_at)
        VALUES (?, ?, ?, ?, ?)`,
     ),
+    deleteCode: db.prepare('DELETE FROM verification_codes WHERE id = ?'),
     bumpAttempts: db.prepare(
       'UPDATE verification_codes SET attempts = attempts + 1 WHERE id = ?',
     ),
@@ -127,9 +128,9 @@ function createAuthService(db, config) {
     const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
     const now = Date.now();
 
-    transaction(db, () => {
+    const codeRow = transaction(db, () => {
       q.retireCodes.run(now, user.id);
-      q.insertCode.run(
+      return q.insertCode.run(
         user.id,
         method,
         hashCode(user.id, code),
@@ -146,6 +147,7 @@ function createAuthService(db, config) {
         expiresInMinutes: config.codeTtlMinutes,
       });
     } catch (err) {
+      q.deleteCode.run(codeRow.lastInsertRowid);
       console.error('Failed to send verification code:', err.message);
       throw badInput('We could not send your verification code. Please try again.');
     }

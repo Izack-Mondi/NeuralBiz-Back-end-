@@ -1,12 +1,13 @@
 // Sends verification codes.
 //
-// EMAIL: sent through SMTP (see SMTP_* settings in .env.example) using nodemailer.
-// PHONE: no SMS provider is connected yet.
+// EMAIL: sent through SMTP using nodemailer.
+// PHONE: sent through Africa's Talking when credentials are configured.
 //
 // In development, when a channel isn't configured, the code is printed to the
 // server console instead. In production a missing provider is an error.
 
 const nodemailer = require('nodemailer');
+const { normalizePhone } = require('./auth/validation');
 
 let transporter = null;
 
@@ -52,6 +53,52 @@ function buildEmail({ destination, code, expiresInMinutes = 10 }) {
   };
 }
 
+async function sendSms({ destination, code, expiresInMinutes = 10 }) {
+  const phone = normalizePhone(destination);
+  const message =
+    `Your NeuralBiz verification code is ${code}. ` +
+    `It expires in ${expiresInMinutes} minutes.`;
+  const { AT_USERNAME, AT_API_KEY, AT_SENDER_ID, SMS_DEV_FALLBACK } = process.env;
+
+  if (AT_USERNAME && AT_API_KEY) {
+    const body = new URLSearchParams({
+      username: AT_USERNAME,
+      to: phone,
+      message,
+    });
+    if (AT_SENDER_ID) body.set('from', AT_SENDER_ID);
+
+    const endpoint =
+      AT_USERNAME === 'sandbox'
+        ? 'https://api.sandbox.africastalking.com/version1/messaging'
+        : 'https://api.africastalking.com/version1/messaging';
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        apiKey: AT_API_KEY,
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body,
+    });
+
+    if (!response.ok) {
+      const responseBody = await response.text();
+      throw new Error(
+        `Africa's Talking SMS request failed with status ${response.status}: ${responseBody}`,
+      );
+    }
+    return;
+  }
+
+  if (process.env.NODE_ENV !== 'production' || SMS_DEV_FALLBACK === 'true') {
+    console.log(`[DEV SMS] to ${phone}: ${message}`);
+    return;
+  }
+
+  throw new Error('SMS delivery is not configured. Set AT_USERNAME and AT_API_KEY.');
+}
+
 let sender = async (message) => {
   const { method, destination, code } = message;
   const isProduction = process.env.NODE_ENV === 'production';
@@ -63,8 +110,9 @@ let sender = async (message) => {
       return;
     }
     if (isProduction) throw new Error('SMTP is not configured.');
-  } else if (isProduction) {
-    throw new Error('No SMS provider is configured.');
+  } else {
+    await sendSms(message);
+    return;
   }
 
   console.log(`\n📨 [DEV] ${method} verification code for ${destination}: ${code}\n`);

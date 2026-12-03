@@ -204,6 +204,39 @@ test('PHONE verification needs a phone number and sends to it', async () => {
   assert.equal(sentCodes.at(-1).destination, '+254733000333');
 });
 
+test('failed verification delivery can be retried without a duplicate account conflict', async () => {
+  const input = {
+    fullName: 'Retry Phone User',
+    email: 'retry-phone@example.com',
+    phoneNumber: '0712345679',
+    verificationMethod: 'PHONE',
+  };
+  let r;
+
+  setSender(async () => {
+    throw new Error('provider unavailable');
+  });
+  try {
+    r = await register(input);
+  } finally {
+    setSender(async (msg) => sentCodes.push(msg));
+  }
+
+  assert.match(r.errors[0].message, /could not send/i);
+  const user = neuralbiz.db
+    .prepare('SELECT * FROM users WHERE email = ?')
+    .get(input.email);
+  const codeCount = neuralbiz.db
+    .prepare('SELECT COUNT(*) AS count FROM verification_codes WHERE user_id = ?')
+    .get(user.id).count;
+  assert.equal(codeCount, 0);
+
+  r = await register(input);
+  assert.equal(r.errors, undefined);
+  assert.equal(r.data.register.user.id, user.id);
+  assert.equal(sentCodes.at(-1).destination, '+254712345679');
+});
+
 test('passwords are stored hashed and tokens are not stored in clear', async () => {
   const user = neuralbiz.db.prepare('SELECT password_hash FROM users WHERE email = ?').get('henry@example.com');
   assert.match(user.password_hash, /^\$2[aby]\$/);
